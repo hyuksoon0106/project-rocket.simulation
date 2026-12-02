@@ -43,10 +43,30 @@
             transform: scale(0.96) translateY(8px) !important;
         }
 
+        /* 모바일 바텀 시트 및 탭 전환 최적화 */
+        @media (max-width: 639px) {
+            #panel-unified {
+                top: auto !important;
+                left: 0 !important;
+                right: 0 !important;
+                bottom: 0 !important;
+                width: 100% !important;
+                max-width: 100% !important;
+                max-height: 56vh !important;
+                border-radius: 1.25rem 1.25rem 0 0 !important;
+                border-left: none !important;
+                border-right: none !important;
+                border-bottom: none !important;
+            }
+            .drag-handle {
+                cursor: default;
+            }
+        }
+
         /* 토스트 알림 애니메이션 */
         @keyframes fadeInDown {
-            from { opacity: 0; transform: translate(-50%, -12px); }
-            to { opacity: 1; transform: translate(-50%, 0); }
+            from { opacity: 0; transform: translateY(-12px); }
+            to { opacity: 1; transform: translateY(0); }
         }
         .toast-enter { animation: fadeInDown 0.25s ease forwards; }
     </style>
@@ -56,58 +76,90 @@
     <!-- 3D 렌더링 캔버스 -->
     <div id="canvas-container"></div>
 
-    <!-- 커스텀 알림 토스트 (alert 대체용) -->
-    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[200] pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+    <!-- 커스텀 알림 토스트 (모바일/데스크톱 모두 화면 상단 정중앙 배치) -->
+    <div id="toast-container" class="fixed top-14 sm:top-4 inset-x-0 mx-auto z-[200] pointer-events-none flex flex-col items-center gap-2 w-[92%] max-w-sm"></div>
 
     <!-- UI 전체 숨김/표시 토글 버튼 -->
-    <button id="btn-toggle-ui" title="통합 패널 숨기기/보이기" class="interactive fixed top-4 right-4 z-50 bg-indigo-600/95 hover:bg-indigo-500 text-white p-3 rounded-full shadow-lg border border-indigo-400/50 backdrop-blur-md flex items-center justify-center transition active:scale-95">
+    <button id="btn-toggle-ui" title="통합 패널 숨기기/보이기" class="interactive fixed top-3 right-3 sm:top-4 sm:right-4 z-50 bg-indigo-600/95 hover:bg-indigo-500 text-white p-3 rounded-full shadow-lg border border-indigo-400/50 backdrop-blur-md flex items-center justify-center transition active:scale-95">
         <i class="fa-solid fa-eye-slash text-base" id="icon-toggle-ui"></i>
     </button>
 
+    <!-- 모바일 상단 미니 텔레메트리 HUD (패널을 접거나 탭을 바꿔도 고도/속도 상시 확인 가능) -->
+    <div id="mobile-mini-hud" class="sm:hidden fixed top-3 left-3 z-40 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-1.5 shadow-lg flex items-center gap-3 text-[11px] pointer-events-none">
+        <div>
+            <span class="text-slate-400 block text-[9px]">고도</span>
+            <span id="hud-alt" class="font-bold text-emerald-400 font-mono">0.0m</span>
+        </div>
+        <div class="w-px h-5 bg-slate-700"></div>
+        <div>
+            <span class="text-slate-400 block text-[9px]">속도</span>
+            <span id="hud-vel" class="font-bold text-cyan-400 font-mono">0.0m/s</span>
+        </div>
+        <div class="w-px h-5 bg-slate-700"></div>
+        <div>
+            <span class="text-slate-400 block text-[9px]">상태</span>
+            <span id="hud-status" class="font-bold text-amber-400">대기</span>
+        </div>
+    </div>
+
     <!-- UI 오버레이 영역 -->
-    <div class="ui-overlay inset-0 pointer-events-none p-2 sm:p-4 overflow-hidden">
+    <div class="ui-overlay inset-0 pointer-events-none p-0 sm:p-4 overflow-hidden">
         
-        <!-- 하나로 통합된 올인원 컨트롤 & 텔레메트리 패널 -->
-        <div id="panel-unified" class="interactive draggable-panel absolute top-3 left-3 sm:top-4 sm:left-4 bg-slate-900/92 backdrop-blur-xl border border-slate-700/70 rounded-2xl shadow-2xl w-[calc(100vw-24px)] sm:w-[370px] max-h-[calc(100vh-24px)] flex flex-col overflow-hidden">
+        <!-- 하나로 통합된 올인원 컨트롤 & 텔레메트리 패널 (데스크톱: 좌측 플로팅 / 모바일: 하단 바텀시트) -->
+        <div id="panel-unified" class="interactive draggable-panel absolute top-3 left-3 sm:top-4 sm:left-4 bg-slate-900/95 backdrop-blur-xl border border-slate-700/70 rounded-2xl shadow-2xl w-full sm:w-[375px] max-h-[calc(100vh-24px)] flex flex-col overflow-hidden">
             
             <!-- 상단 드래그 핸들 및 타이틀 -->
-            <div class="drag-handle flex items-center justify-between px-4 py-3 bg-slate-800/80 border-b border-slate-700/70 shrink-0">
+            <div class="drag-handle flex items-center justify-between px-4 py-2.5 sm:py-3 bg-slate-800/85 border-b border-slate-700/70 shrink-0">
                 <div class="flex items-center gap-2">
-                    <i class="fa-solid fa-grip-vertical text-slate-500"></i>
+                    <i class="fa-solid fa-grip-vertical text-slate-500 hidden sm:inline"></i>
                     <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
-                    <h1 class="font-bold text-xs sm:text-sm text-slate-100 tracking-tight">로켓 비행 통합 관제 센터</h1>
+                    <h1 class="font-bold text-xs sm:text-sm text-slate-100 tracking-tight">로켓 비행 통합 관제</h1>
                 </div>
-                <button id="btn-minimize-unified" class="text-slate-400 hover:text-white px-1.5 py-0.5 rounded hover:bg-slate-700/60 transition text-xs">
-                    <i class="fa-solid fa-chevron-up"></i>
+                <button id="btn-minimize-unified" class="text-slate-300 hover:text-white px-2.5 py-1 rounded-lg bg-slate-700/50 hover:bg-slate-700 transition text-xs flex items-center gap-1">
+                    <span class="sm:hidden text-[10px]" id="minimize-label">접기</span>
+                    <i class="fa-solid fa-chevron-down sm:fa-chevron-up"></i>
+                </button>
+            </div>
+
+            <!-- 모바일 전용 빠른 탭 네비게이션 (화면을 가리지 않고 한 번에 하나씩 조작) -->
+            <div class="sm:hidden grid grid-cols-3 bg-slate-950/80 border-b border-slate-800 p-1 gap-1 shrink-0">
+                <button class="mobile-tab-btn py-1.5 rounded-lg text-[11px] font-bold bg-indigo-600 text-white transition" data-tab="flight">
+                    <i class="fa-solid fa-rocket mr-1"></i>비행·설정
+                </button>
+                <button class="mobile-tab-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition" data-tab="predict">
+                    <i class="fa-solid fa-bullseye mr-1"></i>착륙·회귀
+                </button>
+                <button class="mobile-tab-btn py-1.5 rounded-lg text-[11px] font-semibold text-slate-400 hover:text-slate-200 transition" data-tab="gps">
+                    <i class="fa-solid fa-satellite-dish mr-1"></i>GPS·날씨
                 </button>
             </div>
 
             <!-- 패널 본문 (스크롤 가능) -->
-            <div id="unified-content" class="p-3.5 space-y-3.5 overflow-y-auto text-xs">
+            <div id="unified-content" class="p-3 sm:p-3.5 space-y-3 sm:space-y-3.5 overflow-y-auto text-xs pb-5 sm:pb-3.5">
                 
-                <!-- 1. 비행 제어 및 배속 바 -->
-                <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
+                <!-- [탭 1: 비행·설정] 1. 비행 제어 및 배속 바 -->
+                <div data-tab-section="flight" class="tab-section bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
                     <div class="flex items-center gap-2">
-                        <button id="btn-launch" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-1.5 text-xs">
+                        <button id="btn-launch" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-2.5 sm:py-2 px-3 rounded-lg shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-1.5 text-xs sm:text-xs">
                             <i class="fa-solid fa-rocket"></i> 발사 시작
                         </button>
-                        <button id="btn-reset" class="bg-slate-700 hover:bg-slate-600 active:scale-[0.98] text-slate-200 font-bold py-2 px-3 rounded-lg shadow transition text-xs flex items-center justify-center gap-1">
+                        <button id="btn-reset" class="bg-slate-700 hover:bg-slate-600 active:scale-[0.98] text-slate-200 font-bold py-2.5 sm:py-2 px-3.5 rounded-lg shadow transition text-xs flex items-center justify-center gap-1">
                             <i class="fa-solid fa-rotate-left"></i> 리셋
                         </button>
                     </div>
                     <div class="flex items-center justify-between bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
-                        <span class="text-[11px] text-slate-400 font-medium"><i class="fa-solid fa-gauge-high mr-1 text-indigo-400"></i>시뮬레이션 배속</span>
+                        <span class="text-[11px] text-slate-400 font-medium"><i class="fa-solid fa-gauge-high mr-1 text-indigo-400"></i>배속</span>
                         <div class="flex items-center gap-1">
-                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded bg-indigo-600 font-bold text-white" data-speed="1">1x</button>
-                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="2">2x</button>
-                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="5">5x</button>
-                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="10">10x</button>
+                            <button class="btn-speed text-[11px] sm:text-[10px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded bg-indigo-600 font-bold text-white" data-speed="1">1x</button>
+                            <button class="btn-speed text-[11px] sm:text-[10px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="2">2x</button>
+                            <button class="btn-speed text-[11px] sm:text-[10px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="5">5x</button>
+                            <button class="btn-speed text-[11px] sm:text-[10px] px-2.5 sm:px-2 py-1 sm:py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="10">10x</button>
                         </div>
                     </div>
                 </div>
 
-                <!-- 2. 실시간 텔레메트리 (4칸 그리드) -->
-                <div>
+                <!-- [탭 1: 비행·설정] 2. 실시간 텔레메트리 -->
+                <div data-tab-section="flight" class="tab-section">
                     <div class="text-[11px] font-bold text-slate-400 mb-1.5 flex items-center justify-between">
                         <span><i class="fa-solid fa-chart-line text-cyan-400 mr-1"></i>실시간 비행 텔레메트리</span>
                         <span id="tele-status" class="text-[11px] font-bold text-amber-400">대기 중</span>
@@ -128,64 +180,64 @@
                     </div>
                 </div>
 
-                <!-- 3. 비행 환경 및 발사대 각도 설정 -->
-                <div class="bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
+                <!-- [탭 1: 비행·설정] 3. 비행 환경 및 발사대 각도 설정 -->
+                <div data-tab-section="flight" class="tab-section bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-bold text-indigo-300"><i class="fa-solid fa-sliders mr-1"></i>비행 환경 및 발사각 설정</span>
-                        <span class="text-[10px] text-emerald-400/90">고도 비례 풍속 적용</span>
+                        <span class="text-[10px] text-emerald-400/90">고도 비례 풍속</span>
                     </div>
                     <div class="grid grid-cols-2 gap-2 text-[11px]">
                         <div>
                             <label class="text-slate-400 block mb-0.5 text-[10px]">최고 풍속 (실측 1.73m/s)</label>
                             <div class="relative">
-                                <input type="number" id="input-wind-speed" value="1.73" step="0.01" min="0" max="25" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
-                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">m/s</span>
+                                <input type="number" id="input-wind-speed" value="1.73" step="0.01" min="0" max="25" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-2 sm:top-1.5 text-slate-500 text-[10px]">m/s</span>
                             </div>
                         </div>
                         <div>
                             <label class="text-slate-400 block mb-0.5 text-[10px]">풍향 (0°=북풍)</label>
                             <div class="relative">
-                                <input type="number" id="input-wind-dir" value="45" step="5" min="0" max="360" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
-                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">°</span>
+                                <input type="number" id="input-wind-dir" value="45" step="5" min="0" max="360" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-2 sm:top-1.5 text-slate-500 text-[10px]">°</span>
                             </div>
                         </div>
                         <div>
                             <label class="text-slate-400 block mb-0.5 text-[10px]">발사대 고각 (Pitch)</label>
                             <div class="relative">
-                                <input type="number" id="input-launch-pitch" value="85" step="1" min="60" max="90" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
-                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">°</span>
+                                <input type="number" id="input-launch-pitch" value="85" step="1" min="60" max="90" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-2 sm:top-1.5 text-slate-500 text-[10px]">°</span>
                             </div>
                         </div>
                         <div>
                             <label class="text-slate-400 block mb-0.5 text-[10px]">발사대 방위각 (Yaw)</label>
                             <div class="relative">
-                                <input type="number" id="input-launch-yaw" value="0" step="5" min="0" max="360" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
-                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">°</span>
+                                <input type="number" id="input-launch-yaw" value="0" step="5" min="0" max="360" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-2 sm:py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-2 sm:top-1.5 text-slate-500 text-[10px]">°</span>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <!-- 4. 착륙 예정지 예측 및 원점 회귀 -->
-                <div class="bg-slate-800/50 p-2.5 rounded-xl border border-amber-500/30 space-y-2">
+                <!-- [탭 2: 착륙·회귀] 4. 착륙 예정지 예측 및 원점 회귀 -->
+                <div data-tab-section="predict" class="tab-section hidden sm:block bg-slate-800/50 p-2.5 rounded-xl border border-amber-500/30 space-y-2">
                     <div class="text-[11px] font-bold text-amber-400 flex items-center justify-between">
                         <span><i class="fa-solid fa-bullseye mr-1"></i>착륙 예정지 예측 & 원점 회귀</span>
                     </div>
                     
                     <div class="grid grid-cols-2 gap-1.5 text-[11px]">
-                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                        <div class="bg-slate-900/70 p-2 sm:p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
                             <span class="text-slate-400 text-[10px]">예상 고도</span>
                             <span id="pred-apogee" class="font-bold text-emerald-400 font-mono">0.0 m</span>
                         </div>
-                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                        <div class="bg-slate-900/70 p-2 sm:p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
                             <span class="text-slate-400 text-[10px]">비행 시간</span>
                             <span id="pred-flight-time" class="font-bold text-cyan-400 font-mono">0.0 s</span>
                         </div>
-                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                        <div class="bg-slate-900/70 p-2 sm:p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
                             <span class="text-slate-400 text-[10px]">이동 거리</span>
                             <span id="pred-dist" class="font-bold text-amber-300 font-mono">0.0 m</span>
                         </div>
-                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                        <div class="bg-slate-900/70 p-2 sm:p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
                             <span class="text-slate-400 text-[10px]">착륙 방위</span>
                             <span id="pred-bearing" class="font-bold text-slate-200 font-mono">0.0°</span>
                         </div>
@@ -193,61 +245,61 @@
 
                     <!-- X, Z 좌표 -->
                     <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
-                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-red-500/30 flex justify-between">
+                        <div class="bg-slate-900/80 px-2 py-1.5 sm:py-1 rounded border border-red-500/30 flex justify-between">
                             <span class="text-red-400 font-bold">X(동서):</span>
                             <span id="pred-x-coord" class="text-slate-100 font-bold">0.0m</span>
                         </div>
-                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-blue-500/30 flex justify-between">
+                        <div class="bg-slate-900/80 px-2 py-1.5 sm:py-1 rounded border border-blue-500/30 flex justify-between">
                             <span class="text-blue-400 font-bold">Z(남북):</span>
                             <span id="pred-z-coord" class="text-slate-100 font-bold">0.0m</span>
                         </div>
                     </div>
 
                     <!-- 원점 회귀 최적 발사각 -->
-                    <div class="bg-indigo-950/60 p-2 rounded-lg border border-indigo-500/40 flex items-center justify-between gap-2">
-                        <div class="text-[10px] font-mono">
+                    <div class="bg-indigo-950/60 p-2.5 sm:p-2 rounded-lg border border-indigo-500/40 flex items-center justify-between gap-2">
+                        <div class="text-[11px] sm:text-[10px] font-mono">
                             <span class="text-indigo-300 font-bold block"><i class="fa-solid fa-crosshairs mr-1"></i>원점 회귀 추천각</span>
                             <span class="text-slate-300">고각 <b id="opt-pitch" class="text-white">-</b> / 방위 <b id="opt-yaw" class="text-white">-</b></span>
                         </div>
-                        <button id="btn-apply-optimal" class="bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] text-white font-bold py-1.5 px-2.5 rounded-lg text-[10px] transition shrink-0 shadow">
+                        <button id="btn-apply-optimal" class="bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] text-white font-bold py-2 sm:py-1.5 px-3 sm:px-2.5 rounded-lg text-[11px] sm:text-[10px] transition shrink-0 shadow">
                             <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>즉시 적용
                         </button>
                     </div>
                 </div>
 
-                <!-- 5. GPS 좌표 및 날씨 연동 -->
-                <div class="bg-slate-800/50 p-2.5 rounded-xl border border-emerald-500/30 space-y-2">
+                <!-- [탭 3: GPS·날씨] 5. GPS 좌표 및 날씨 연동 -->
+                <div data-tab-section="gps" class="tab-section hidden sm:block bg-slate-800/50 p-2.5 rounded-xl border border-emerald-500/30 space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-bold text-emerald-400"><i class="fa-solid fa-satellite-dish mr-1"></i>GPS 좌표 및 실시간 날씨</span>
                     </div>
 
-                    <button id="btn-gps-sync" class="w-full bg-emerald-600/90 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-1.5 px-3 rounded-lg text-[11px] transition flex items-center justify-center gap-1.5 shadow">
+                    <button id="btn-gps-sync" class="w-full bg-emerald-600/90 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-2 sm:py-1.5 px-3 rounded-lg text-xs sm:text-[11px] transition flex items-center justify-center gap-1.5 shadow">
                         <i class="fa-solid fa-location-crosshairs"></i> 내 GPS 위치 및 날씨 자동 연동
                     </button>
 
                     <!-- 발사대 좌표 입력 -->
                     <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
-                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-slate-700 focus-within:border-indigo-400">
+                        <div class="bg-slate-900/80 px-2 py-1.5 sm:py-1 rounded border border-slate-700 focus-within:border-indigo-400">
                             <span class="text-slate-400 block text-[9px]">발사 위도 (Lat)</span>
                             <input type="number" id="input-launch-lat" step="any" placeholder="36.500000" class="w-full bg-transparent font-bold text-indigo-300 focus:outline-none">
                         </div>
-                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-slate-700 focus-within:border-indigo-400">
+                        <div class="bg-slate-900/80 px-2 py-1.5 sm:py-1 rounded border border-slate-700 focus-within:border-indigo-400">
                             <span class="text-slate-400 block text-[9px]">발사 경도 (Lon)</span>
                             <input type="number" id="input-launch-lon" step="any" placeholder="127.500000" class="w-full bg-transparent font-bold text-indigo-300 focus:outline-none">
                         </div>
                     </div>
 
                     <div class="flex gap-1.5">
-                        <button id="btn-fetch-coord-weather" class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-1.5 px-2 rounded-lg text-[10px] transition flex items-center justify-center gap-1">
+                        <button id="btn-fetch-coord-weather" class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-2 sm:py-1.5 px-2 rounded-lg text-[11px] sm:text-[10px] transition flex items-center justify-center gap-1">
                             <i class="fa-solid fa-cloud-sun-rain text-sky-400"></i> 좌표 날씨 조회
                         </button>
-                        <button id="btn-naver-map" class="flex-1 bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold py-1.5 px-2 rounded-lg text-[10px] transition flex items-center justify-center gap-1">
+                        <button id="btn-naver-map" class="flex-1 bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold py-2 sm:py-1.5 px-2 rounded-lg text-[11px] sm:text-[10px] transition flex items-center justify-center gap-1">
                             <i class="fa-solid fa-map-location-dot"></i> 네이버 지도 보기
                         </button>
                     </div>
 
                     <!-- 착륙지 예측 GPS -->
-                    <div class="bg-slate-900/80 px-2.5 py-1.5 rounded-lg border border-emerald-500/30 flex items-center justify-between font-mono text-[10px]">
+                    <div class="bg-slate-900/80 px-2.5 py-2 sm:py-1.5 rounded-lg border border-emerald-500/30 flex items-center justify-between font-mono text-[10px]">
                         <span class="text-emerald-400 font-bold"><i class="fa-solid fa-earth-asia mr-1"></i>착륙 GPS:</span>
                         <span class="text-emerald-200 font-bold"><span id="pred-lat">-</span>, <span id="pred-lon">-</span></span>
                     </div>
@@ -364,7 +416,12 @@
             btnToggleUi: document.getElementById('btn-toggle-ui'),
             iconToggleUi: document.getElementById('icon-toggle-ui'),
             btnMinimizeUnified: document.getElementById('btn-minimize-unified'),
-            unifiedContent: document.getElementById('unified-content')
+            unifiedContent: document.getElementById('unified-content'),
+            hudAlt: document.getElementById('hud-alt'),
+            hudVel: document.getElementById('hud-vel'),
+            hudStatus: document.getElementById('hud-status'),
+            mobileMiniHud: document.getElementById('mobile-mini-hud'),
+            minimizeLabel: document.getElementById('minimize-label')
         };
 
         // 커스텀 토스트 메시지 출력 (alert() 대체)
@@ -383,13 +440,13 @@
                 error: 'fa-triangle-exclamation text-rose-400'
             };
 
-            toast.className = `toast-enter px-4 py-2.5 rounded-xl border shadow-2xl backdrop-blur-md text-xs font-medium flex items-center gap-2.5 ${colors[type] || colors.info}`;
+            toast.className = `toast-enter px-4 py-2.5 rounded-xl border shadow-2xl backdrop-blur-md text-xs font-medium flex items-center justify-center text-center gap-2.5 w-full ${colors[type] || colors.info}`;
             toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm shrink-0"></i><span class="whitespace-pre-line leading-relaxed">${message}</span>`;
             
             container.appendChild(toast);
             setTimeout(() => {
                 toast.style.opacity = '0';
-                toast.style.transform = 'translate(-50%, -10px)';
+                toast.style.transform = 'translateY(-10px)';
                 toast.style.transition = 'all 0.3s ease';
                 setTimeout(() => toast.remove(), 300);
             }, 3200);
@@ -990,6 +1047,10 @@
                 parachuteGroup.visible = true;
                 ui.teleStatus.textContent = '낙하산 전개 (하강)';
                 ui.teleStatus.className = 'text-[11px] font-bold text-cyan-400';
+                if (ui.hudStatus) {
+                    ui.hudStatus.textContent = '하강중';
+                    ui.hudStatus.className = 'font-bold text-cyan-400';
+                }
             }
 
             const cd = simState.parachuteDeployed ? ROCKET_SPECS.parachuteCd : ROCKET_SPECS.cdAscent;
@@ -1014,6 +1075,10 @@
                 simState.running = false;
                 ui.teleStatus.textContent = `착륙 완료 (최고 ${simState.apogee.toFixed(1)}m)`;
                 ui.teleStatus.className = 'text-[11px] font-bold text-emerald-400';
+                if (ui.hudStatus) {
+                    ui.hudStatus.textContent = '착륙완료';
+                    ui.hudStatus.className = 'font-bold text-emerald-400';
+                }
                 showToast(`비행 종료! 최고 도달 고도: ${simState.apogee.toFixed(1)} m`, 'success');
             }
 
@@ -1040,6 +1105,9 @@
             ui.teleVel.textContent = `${simState.vel.length().toFixed(1)} m/s`;
             ui.teleTime.textContent = `${simState.time.toFixed(1)} s`;
 
+            if (ui.hudAlt) ui.hudAlt.textContent = `${(simState.pos.y - groundLimit).toFixed(1)}m`;
+            if (ui.hudVel) ui.hudVel.textContent = `${simState.vel.length().toFixed(1)}m/s`;
+
             controls.target.copy(simState.pos);
         }
 
@@ -1053,6 +1121,10 @@
             simState.running = true;
             ui.teleStatus.textContent = '연소/상승 중';
             ui.teleStatus.className = 'text-[11px] font-bold text-amber-400';
+            if (ui.hudStatus) {
+                ui.hudStatus.textContent = '상승중';
+                ui.hudStatus.className = 'font-bold text-amber-400';
+            }
         }
 
         function resetSimulation() {
@@ -1084,6 +1156,13 @@
             ui.teleStatus.textContent = '대기 중';
             ui.teleStatus.className = 'text-[11px] font-bold text-amber-400';
             ui.teleTime.textContent = '0.0 s';
+
+            if (ui.hudAlt) ui.hudAlt.textContent = '0.0m';
+            if (ui.hudVel) ui.hudVel.textContent = '0.0m/s';
+            if (ui.hudStatus) {
+                ui.hudStatus.textContent = '대기';
+                ui.hudStatus.className = 'font-bold text-amber-400';
+            }
 
             controls.target.set(0, 40, 0);
             updatePrediction();
@@ -1133,11 +1212,13 @@
                 const panel = document.getElementById('panel-unified');
                 if (uiVisible) {
                     panel.classList.remove('panel-hidden');
+                    if (ui.mobileMiniHud) ui.mobileMiniHud.classList.remove('panel-hidden');
                     ui.iconToggleUi.className = 'fa-solid fa-eye-slash text-base';
                     ui.btnToggleUi.classList.remove('bg-amber-600/95');
                     ui.btnToggleUi.classList.add('bg-indigo-600/95');
                 } else {
                     panel.classList.add('panel-hidden');
+                    if (ui.mobileMiniHud) ui.mobileMiniHud.classList.add('panel-hidden');
                     ui.iconToggleUi.className = 'fa-solid fa-eye text-base';
                     ui.btnToggleUi.classList.remove('bg-indigo-600/95');
                     ui.btnToggleUi.classList.add('bg-amber-600/95');
@@ -1147,14 +1228,62 @@
             // 통합 패널 접기/펼치기
             ui.btnMinimizeUnified.addEventListener('click', () => {
                 const icon = ui.btnMinimizeUnified.querySelector('i');
+                const isMobile = window.innerWidth < 640;
                 if (ui.unifiedContent.style.display === 'none') {
                     ui.unifiedContent.style.display = 'block';
-                    icon.className = 'fa-solid fa-chevron-up';
+                    icon.className = isMobile ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
+                    if (ui.minimizeLabel) ui.minimizeLabel.textContent = '접기';
                 } else {
                     ui.unifiedContent.style.display = 'none';
-                    icon.className = 'fa-solid fa-chevron-down';
+                    icon.className = isMobile ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down';
+                    if (ui.minimizeLabel) ui.minimizeLabel.textContent = '펼치기';
                 }
             });
+
+            // 모바일 탭 전환 로직
+            const tabBtns = document.querySelectorAll('.mobile-tab-btn');
+            const tabSections = document.querySelectorAll('.tab-section');
+
+            function applyResponsiveTabs() {
+                const isMobile = window.innerWidth < 640;
+                if (!isMobile) {
+                    tabSections.forEach(sec => sec.classList.remove('hidden'));
+                } else {
+                    const activeBtn = document.querySelector('.mobile-tab-btn.bg-indigo-600');
+                    const activeTab = activeBtn ? activeBtn.dataset.tab : 'flight';
+                    tabSections.forEach(sec => {
+                        if (sec.dataset.tabSection === activeTab) {
+                            sec.classList.remove('hidden');
+                        } else {
+                            sec.classList.add('hidden');
+                        }
+                    });
+                }
+            }
+
+            tabBtns.forEach(btn => {
+                btn.addEventListener('click', () => {
+                    tabBtns.forEach(b => {
+                        b.classList.remove('bg-indigo-600', 'text-white', 'font-bold');
+                        b.classList.add('text-slate-400', 'font-semibold');
+                    });
+                    btn.classList.add('bg-indigo-600', 'text-white', 'font-bold');
+                    btn.classList.remove('text-slate-400', 'font-semibold');
+
+                    // 접혀있다면 자동으로 펼치기
+                    if (ui.unifiedContent.style.display === 'none') {
+                        ui.unifiedContent.style.display = 'block';
+                        const icon = ui.btnMinimizeUnified.querySelector('i');
+                        icon.className = 'fa-solid fa-chevron-down';
+                        if (ui.minimizeLabel) ui.minimizeLabel.textContent = '접기';
+                    }
+
+                    applyResponsiveTabs();
+                });
+            });
+
+            window.addEventListener('resize', applyResponsiveTabs);
+            applyResponsiveTabs();
 
             [ui.windSpeed, ui.windDir, ui.launchPitch, ui.launchYaw].forEach(input => {
                 input.addEventListener('input', () => {
@@ -1183,6 +1312,7 @@
                 let startX, startY, initialLeft, initialTop;
 
                 const onStart = (clientX, clientY, eTarget) => {
+                    if (window.innerWidth < 640) return false; // 모바일에서는 하단 고정 바텀시트 유지
                     if (['INPUT', 'BUTTON', 'A', 'I'].includes(eTarget.tagName)) return false;
 
                     isDragging = true;
