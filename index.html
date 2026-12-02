@@ -37,13 +37,8 @@
         /* 드래그 패널 스타일 */
         .draggable-panel { touch-action: none; user-select: none; transition: opacity 0.25s ease, transform 0.25s ease; }
         .drag-handle { cursor: move; }
-        .panel-hidden {
-            opacity: 0 !important;
-            pointer-events: none !important;
-            transform: scale(0.96) translateY(8px) !important;
-        }
 
-        /* 모바일 바텀 시트 및 탭 전환 최적화 */
+        /* 모바일 바텀 시트 및 탭 전환 최적화 (펼쳤을 때 82dvh 고정 확장, 접었을 때 자동 축소) */
         @media (max-width: 639px) {
             #panel-unified {
                 top: auto !important;
@@ -52,11 +47,17 @@
                 bottom: 0 !important;
                 width: 100% !important;
                 max-width: 100% !important;
-                max-height: 56vh !important;
+                height: 82vh !important;
+                height: 82dvh !important;
+                max-height: calc(100vh - 60px) !important;
+                max-height: calc(100dvh - 60px) !important;
                 border-radius: 1.25rem 1.25rem 0 0 !important;
                 border-left: none !important;
                 border-right: none !important;
                 border-bottom: none !important;
+            }
+            #panel-unified.panel-collapsed {
+                height: auto !important;
             }
             .drag-handle {
                 cursor: default;
@@ -78,11 +79,6 @@
 
     <!-- 커스텀 알림 토스트 (모바일/데스크톱 모두 화면 상단 정중앙 배치) -->
     <div id="toast-container" class="fixed top-14 sm:top-4 inset-x-0 mx-auto z-[200] pointer-events-none flex flex-col items-center gap-2 w-[92%] max-w-sm"></div>
-
-    <!-- UI 전체 숨김/표시 토글 버튼 -->
-    <button id="btn-toggle-ui" title="통합 패널 숨기기/보이기" class="interactive fixed top-3 right-3 sm:top-4 sm:right-4 z-50 bg-indigo-600/95 hover:bg-indigo-500 text-white p-3 rounded-full shadow-lg border border-indigo-400/50 backdrop-blur-md flex items-center justify-center transition active:scale-95">
-        <i class="fa-solid fa-eye-slash text-base" id="icon-toggle-ui"></i>
-    </button>
 
     <!-- 모바일 상단 미니 텔레메트리 HUD (패널을 접거나 탭을 바꿔도 고도/속도 상시 확인 가능) -->
     <div id="mobile-mini-hud" class="sm:hidden fixed top-3 left-3 z-40 bg-slate-900/85 backdrop-blur-md border border-slate-700/70 rounded-xl px-3 py-1.5 shadow-lg flex items-center gap-3 text-[11px] pointer-events-none">
@@ -135,7 +131,7 @@
             </div>
 
             <!-- 패널 본문 (스크롤 가능) -->
-            <div id="unified-content" class="p-3 sm:p-3.5 space-y-3 sm:space-y-3.5 overflow-y-auto text-xs pb-5 sm:pb-3.5">
+            <div id="unified-content" class="flex-1 p-3 sm:p-3.5 space-y-3 sm:space-y-3.5 overflow-y-auto text-xs pb-6 sm:pb-3.5">
                 
                 <!-- [탭 1: 비행·설정] 1. 비행 제어 및 배속 바 -->
                 <div data-tab-section="flight" class="tab-section bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
@@ -184,7 +180,6 @@
                 <div data-tab-section="flight" class="tab-section bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
                     <div class="flex items-center justify-between">
                         <span class="text-[11px] font-bold text-indigo-300"><i class="fa-solid fa-sliders mr-1"></i>비행 환경 및 발사각 설정</span>
-                        <span class="text-[10px] text-emerald-400/90">고도 비례 풍속</span>
                     </div>
                     <div class="grid grid-cols-2 gap-2 text-[11px]">
                         <div>
@@ -381,7 +376,6 @@
         };
 
         let timeScale = 1.0;
-        let uiVisible = true;
         let lastPrediction = null;
         let optimalLaunchSettings = { pitch: 85, yaw: 0 };
 
@@ -413,8 +407,6 @@
             btnReset: document.getElementById('btn-reset'),
             btnGpsSync: document.getElementById('btn-gps-sync'),
             btnNaverMap: document.getElementById('btn-naver-map'),
-            btnToggleUi: document.getElementById('btn-toggle-ui'),
-            iconToggleUi: document.getElementById('icon-toggle-ui'),
             btnMinimizeUnified: document.getElementById('btn-minimize-unified'),
             unifiedContent: document.getElementById('unified-content'),
             hudAlt: document.getElementById('hud-alt'),
@@ -1206,35 +1198,19 @@
                 window.open(url, '_blank');
             });
 
-            // 통합 패널 전체 숨김/보이기
-            ui.btnToggleUi.addEventListener('click', () => {
-                uiVisible = !uiVisible;
-                const panel = document.getElementById('panel-unified');
-                if (uiVisible) {
-                    panel.classList.remove('panel-hidden');
-                    if (ui.mobileMiniHud) ui.mobileMiniHud.classList.remove('panel-hidden');
-                    ui.iconToggleUi.className = 'fa-solid fa-eye-slash text-base';
-                    ui.btnToggleUi.classList.remove('bg-amber-600/95');
-                    ui.btnToggleUi.classList.add('bg-indigo-600/95');
-                } else {
-                    panel.classList.add('panel-hidden');
-                    if (ui.mobileMiniHud) ui.mobileMiniHud.classList.add('panel-hidden');
-                    ui.iconToggleUi.className = 'fa-solid fa-eye text-base';
-                    ui.btnToggleUi.classList.remove('bg-indigo-600/95');
-                    ui.btnToggleUi.classList.add('bg-amber-600/95');
-                }
-            });
-
             // 통합 패널 접기/펼치기
             ui.btnMinimizeUnified.addEventListener('click', () => {
+                const panel = document.getElementById('panel-unified');
                 const icon = ui.btnMinimizeUnified.querySelector('i');
                 const isMobile = window.innerWidth < 640;
                 if (ui.unifiedContent.style.display === 'none') {
                     ui.unifiedContent.style.display = 'block';
+                    panel.classList.remove('panel-collapsed');
                     icon.className = isMobile ? 'fa-solid fa-chevron-down' : 'fa-solid fa-chevron-up';
                     if (ui.minimizeLabel) ui.minimizeLabel.textContent = '접기';
                 } else {
                     ui.unifiedContent.style.display = 'none';
+                    panel.classList.add('panel-collapsed');
                     icon.className = isMobile ? 'fa-solid fa-chevron-up' : 'fa-solid fa-chevron-down';
                     if (ui.minimizeLabel) ui.minimizeLabel.textContent = '펼치기';
                 }
@@ -1273,6 +1249,7 @@
                     // 접혀있다면 자동으로 펼치기
                     if (ui.unifiedContent.style.display === 'none') {
                         ui.unifiedContent.style.display = 'block';
+                        document.getElementById('panel-unified').classList.remove('panel-collapsed');
                         const icon = ui.btnMinimizeUnified.querySelector('i');
                         icon.className = 'fa-solid fa-chevron-down';
                         if (ui.minimizeLabel) ui.minimizeLabel.textContent = '접기';
