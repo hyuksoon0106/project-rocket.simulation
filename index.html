@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-    <title>3D 로켓 비행 및 GPS 착륙 예측 시뮬레이터 (X, Z축 좌표 포함)</title>
+    <title>3D 로켓 비행 및 GPS 착륙 예측 시뮬레이터 (실측 물리 보정판)</title>
     <!-- Tailwind CSS & FontAwesome -->
     <script src="https://cdn.tailwindcss.com"></script>
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -23,268 +23,236 @@
         }
         .ui-overlay { position: absolute; z-index: 10; pointer-events: none; }
         .interactive { pointer-events: auto; }
-        ::-webkit-scrollbar { width: 4px; }
-        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.6); }
-        ::-webkit-scrollbar-thumb { background: rgba(51, 65, 85, 0.8); border-radius: 2px; }
+        
+        /* 커스텀 스크롤바 */
+        ::-webkit-scrollbar { width: 5px; }
+        ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.5); }
+        ::-webkit-scrollbar-thumb { background: rgba(71, 85, 105, 0.8); border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(100, 116, 139, 1); }
+        
+        /* 숫자 입력 화살표 숨김 */
         input[type=number]::-webkit-inner-spin-button, input[type=number]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
         input[type=number] { -moz-appearance: textfield; }
-        .draggable-panel { touch-action: none; user-select: none; transition: transform 0.3s ease, opacity 0.3s ease; }
+        
+        /* 드래그 패널 스타일 */
+        .draggable-panel { touch-action: none; user-select: none; transition: opacity 0.25s ease, transform 0.25s ease; }
         .drag-handle { cursor: move; }
         .panel-hidden {
             opacity: 0 !important;
             pointer-events: none !important;
-            transform: scale(0.95) translateY(10px) !important;
+            transform: scale(0.96) translateY(8px) !important;
         }
+
+        /* 토스트 알림 애니메이션 */
+        @keyframes fadeInDown {
+            from { opacity: 0; transform: translate(-50%, -12px); }
+            to { opacity: 1; transform: translate(-50%, 0); }
+        }
+        .toast-enter { animation: fadeInDown 0.25s ease forwards; }
     </style>
 </head>
 <body class="select-none">
 
+    <!-- 3D 렌더링 캔버스 -->
     <div id="canvas-container"></div>
 
-    <button id="btn-toggle-ui" class="interactive fixed top-4 right-4 z-50 bg-indigo-600/95 hover:bg-indigo-500 text-white p-3 rounded-full shadow-lg border border-indigo-400/50 backdrop-blur-md flex items-center justify-center transition active:scale-95">
+    <!-- 커스텀 알림 토스트 (alert 대체용) -->
+    <div id="toast-container" class="fixed top-4 left-1/2 -translate-x-1/2 z-[200] pointer-events-none flex flex-col items-center gap-2 w-full max-w-sm px-4"></div>
+
+    <!-- UI 전체 숨김/표시 토글 버튼 -->
+    <button id="btn-toggle-ui" title="통합 패널 숨기기/보이기" class="interactive fixed top-4 right-4 z-50 bg-indigo-600/95 hover:bg-indigo-500 text-white p-3 rounded-full shadow-lg border border-indigo-400/50 backdrop-blur-md flex items-center justify-center transition active:scale-95">
         <i class="fa-solid fa-eye-slash text-base" id="icon-toggle-ui"></i>
     </button>
 
-    <div class="ui-overlay inset-0 pointer-events-none p-2 sm:p-4 md:p-6 overflow-hidden">
+    <!-- UI 오버레이 영역 -->
+    <div class="ui-overlay inset-0 pointer-events-none p-2 sm:p-4 overflow-hidden">
         
-        <!-- 텔레메트리 패널 -->
-        <div id="panel-telemetry" class="interactive draggable-panel absolute top-4 left-2 sm:left-4 bg-slate-900/90 backdrop-blur-md border border-slate-700/60 rounded-xl p-3 sm:p-4 shadow-2xl max-w-[280px] sm:max-w-sm w-full">
-            <div class="drag-handle flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
-                <div class="flex items-center gap-1.5">
-                    <i class="fa-solid fa-grip-vertical text-slate-500"></i>
-                    <h1 class="font-bold text-xs sm:text-sm text-slate-100">로켓 비행 시뮬레이터</h1>
-                </div>
-                <div class="flex items-center gap-1">
-                    <button class="btn-minimize-panel text-slate-400 hover:text-white px-1 text-xs"><i class="fa-solid fa-chevron-up"></i></button>
-                </div>
-            </div>
-            <div class="panel-content">
-                <div class="grid grid-cols-2 gap-1.5 sm:gap-2 text-[11px] sm:text-xs">
-                    <div class="bg-slate-800/60 p-1.5 sm:p-2 rounded-lg">
-                        <span class="text-slate-400 block text-[10px]">현재 고도</span>
-                        <span id="tele-alt" class="text-xs sm:text-sm font-bold text-emerald-400">0.0 m</span>
-                    </div>
-                    <div class="bg-slate-800/60 p-1.5 sm:p-2 rounded-lg">
-                        <span class="text-slate-400 block text-[10px]">비행 속도</span>
-                        <span id="tele-vel" class="text-xs sm:text-sm font-bold text-cyan-400">0.0 m/s</span>
-                    </div>
-                    <div class="bg-slate-800/60 p-1.5 sm:p-2 rounded-lg">
-                        <span class="text-slate-400 block text-[10px]">비행 상태</span>
-                        <span id="tele-status" class="text-xs sm:text-sm font-bold text-amber-400">대기 중</span>
-                    </div>
-                    <div class="bg-slate-800/60 p-1.5 sm:p-2 rounded-lg">
-                        <span class="text-slate-400 block text-[10px]">경과 시간</span>
-                        <span id="tele-time" class="text-xs sm:text-sm font-bold text-slate-200">0.0 s</span>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- GPS 좌표 및 날씨 연동 패널 -->
-        <div id="panel-gps" class="interactive draggable-panel absolute top-44 left-2 sm:left-4 bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 rounded-xl p-3 sm:p-4 shadow-2xl max-w-[280px] sm:max-w-sm w-full">
-            <div class="drag-handle flex items-center justify-between border-b border-slate-800 pb-2 mb-2">
-                <div class="flex items-center gap-1.5">
-                    <i class="fa-solid fa-grip-vertical text-slate-500"></i>
-                    <span class="font-bold text-xs sm:text-sm text-emerald-400 flex items-center gap-1">
-                        <i class="fa-solid fa-satellite-dish"></i> GPS 좌표 및 날씨 연동
-                    </span>
-                </div>
-                <button class="btn-minimize-panel text-slate-400 hover:text-white px-1 text-xs"><i class="fa-solid fa-chevron-up"></i></button>
-            </div>
-            <div class="panel-content space-y-2.5">
-                <!-- GPS 위치 및 실시간 날씨 연동 버튼 -->
-                <button id="btn-gps-sync" class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg text-xs transition flex items-center justify-center gap-1.5 shadow-lg">
-                    <i class="fa-solid fa-location-crosshairs"></i> 📍 내 GPS 위치 및 실시간 날씨 연동
-                </button>
-
-                <!-- 발사대 GPS 좌표 표시 및 직접 입력 박스 -->
-                <div class="bg-slate-800/90 p-2 rounded-lg border border-indigo-500/40">
-                    <div class="text-[10px] sm:text-[11px] font-bold text-indigo-400 mb-1.5 flex items-center justify-between">
-                        <span><i class="fa-solid fa-location-dot mr-1"></i>발사대 GPS (직접 입력 가능)</span>
-                    </div>
-                    <div class="space-y-1.5 font-mono text-[10px] text-slate-200">
-                        <div class="flex items-center justify-between bg-slate-900/60 px-2 py-1 rounded border border-slate-700/60 focus-within:border-indigo-400">
-                            <span class="text-slate-400 shrink-0">위도 (Lat):</span>
-                            <input type="number" id="input-launch-lat" step="any" placeholder="예: 36.500000" class="w-32 bg-transparent text-right font-bold text-indigo-300 focus:outline-none placeholder-slate-600">
-                        </div>
-                        <div class="flex items-center justify-between bg-slate-900/60 px-2 py-1 rounded border border-slate-700/60 focus-within:border-indigo-400">
-                            <span class="text-slate-400 shrink-0">경도 (Lon):</span>
-                            <input type="number" id="input-launch-lon" step="any" placeholder="예: 127.500000" class="w-32 bg-transparent text-right font-bold text-indigo-300 focus:outline-none placeholder-slate-600">
-                        </div>
-                    </div>
-                    <button id="btn-fetch-coord-weather" class="mt-1.5 w-full bg-indigo-600/80 hover:bg-indigo-500 active:scale-[0.98] text-white font-semibold py-1 px-2 rounded text-[10px] transition flex items-center justify-center gap-1">
-                        <i class="fa-solid fa-cloud-sun-rain"></i> 입력 좌표 기준 날씨 가져오기
-                    </button>
-                </div>
-
-                <!-- 착륙지 GPS 좌표 표시 박스 -->
-                <div class="bg-slate-800/90 p-2 rounded-lg border border-emerald-500/40">
-                    <div class="text-[10px] sm:text-[11px] font-bold text-emerald-400 mb-1 flex items-center justify-between">
-                        <span><i class="fa-solid fa-earth-asia mr-1"></i>착륙지 GPS 좌표</span>
-                    </div>
-                    <div class="space-y-1 font-mono text-[10px] text-slate-200">
-                        <div class="flex justify-between bg-slate-900/60 p-1 rounded">
-                            <span class="text-slate-400">위도 (Lat):</span>
-                            <span id="pred-lat" class="font-bold text-emerald-300">-</span>
-                        </div>
-                        <div class="flex justify-between bg-slate-900/60 p-1 rounded">
-                            <span class="text-slate-400">경도 (Lon):</span>
-                            <span id="pred-lon" class="font-bold text-emerald-300">-</span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 착륙 예정지 예측 및 원점 회귀 최적 각도 패널 -->
-        <div id="panel-prediction" class="interactive draggable-panel absolute top-40 sm:top-4 right-2 sm:right-16 bg-slate-900/95 backdrop-blur-md border border-amber-500/40 rounded-xl p-3 sm:p-4 shadow-2xl w-64 sm:w-72 max-h-[85vh] overflow-y-auto">
-            <div class="drag-handle flex items-center justify-between mb-2 border-b border-slate-800 pb-1.5">
-                <span class="text-[11px] sm:text-xs font-bold uppercase tracking-wider text-amber-400 flex items-center gap-1">
-                    <i class="fa-solid fa-grip-vertical text-slate-500 mr-0.5"></i>
-                    <i class="fa-solid fa-bullseye text-amber-400"></i> 착륙 예정지 예측 및 원점 회귀
-                </span>
-                <button class="btn-minimize-panel text-slate-400 hover:text-white px-1 text-xs"><i class="fa-solid fa-chevron-up"></i></button>
-            </div>
-            <div class="panel-content space-y-1.5 sm:space-y-2 text-[11px] sm:text-xs">
-                <div class="flex justify-between items-center bg-slate-800/80 p-1.5 sm:p-2 rounded-lg border border-slate-700/50">
-                    <span class="text-slate-300">총 이동 거리:</span>
-                    <span id="pred-dist" class="font-bold text-amber-300 text-xs sm:text-sm">0.0 m</span>
-                </div>
-                <div class="flex justify-between items-center bg-slate-800/80 p-1.5 sm:p-2 rounded-lg border border-slate-700/50">
-                    <span class="text-slate-300">착륙 방위각:</span>
-                    <span id="pred-bearing" class="font-bold text-slate-100">0.0°</span>
-                </div>
-                <div class="flex justify-between items-center bg-slate-800/80 p-1.5 sm:p-2 rounded-lg border border-slate-700/50">
-                    <span class="text-slate-300">최고 고도 (Apogee):</span>
-                    <span id="pred-apogee" class="font-bold text-emerald-400">0.0 m</span>
-                </div>
-                <div class="flex justify-between items-center bg-slate-800/80 p-1.5 sm:p-2 rounded-lg border border-slate-700/50">
-                    <span class="text-slate-300">예상 비행시간:</span>
-                    <span id="pred-flight-time" class="font-bold text-cyan-400">0.0 s</span>
-                </div>
-
-                <!-- 착륙 좌표 (X, Z축 미터) -->
-                <div class="bg-slate-800/90 p-1.5 sm:p-2 rounded-lg border border-amber-500/30">
-                    <div class="text-[10px] sm:text-[11px] font-bold text-amber-400 mb-1 flex items-center justify-between">
-                        <span><i class="fa-solid fa-arrows-up-down-left-right mr-1"></i>착륙 좌표 (X, Z)</span>
-                    </div>
-                    <div class="grid grid-cols-2 gap-1 font-mono text-[10px] sm:text-[11px]">
-                        <div class="bg-slate-900/60 p-1 sm:p-1.5 rounded border border-red-500/30 text-center">
-                            <span class="text-red-400 font-bold block">X축 (동서)</span>
-                            <span id="pred-x-coord" class="text-slate-100 font-bold">0.0 m</span>
-                        </div>
-                        <div class="bg-slate-900/60 p-1 sm:p-1.5 rounded border border-blue-500/30 text-center">
-                            <span class="text-blue-400 font-bold block">Z축 (남북)</span>
-                            <span id="pred-z-coord" class="text-slate-100 font-bold">0.0 m</span>
-                        </div>
-                    </div>
-                </div>
-
-                <!-- 원점 회귀 최적 발사각 안내 박스 -->
-                <div class="bg-indigo-950/60 p-2 rounded-lg border border-indigo-500/40">
-                    <div class="text-[10px] sm:text-[11px] font-bold text-indigo-300 mb-1 flex items-center justify-between">
-                        <span><i class="fa-solid fa-crosshairs mr-1"></i>원점 회귀 최적 발사대 각도</span>
-                    </div>
-                    <div class="grid grid-cols-2 gap-1 font-mono text-[10px] sm:text-[11px] mb-1.5">
-                        <div class="bg-slate-900/70 p-1 rounded text-center">
-                            <span class="text-slate-400 block text-[9px]">최적 고각 (Pitch)</span>
-                            <span id="opt-pitch" class="font-bold text-indigo-300">-</span>
-                        </div>
-                        <div class="bg-slate-900/70 p-1 rounded text-center">
-                            <span class="text-slate-400 block text-[9px]">최적 방위각 (Yaw)</span>
-                            <span id="opt-yaw" class="font-bold text-indigo-300">-</span>
-                        </div>
-                    </div>
-                    <button id="btn-apply-optimal" class="w-full bg-indigo-600 hover:bg-indigo-500 active:scale-[0.98] text-white font-bold py-1.5 px-2 rounded text-[11px] transition flex items-center justify-center gap-1 shadow">
-                        <i class="fa-solid fa-wand-magic-sparkles"></i> 최적 각도 즉시 적용하기
-                    </button>
-                </div>
-
-                <!-- 네이버 지도 동시 보기 버튼 -->
-                <button id="btn-naver-map" class="w-full bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg text-xs transition flex items-center justify-center gap-1.5 shadow-lg">
-                    <i class="fa-solid fa-map-location-dot"></i> 네이버 지도에서 발사대·착륙지 동시 보기
-                </button>
-            </div>
-        </div>
-
-        <!-- 제어 패널 -->
-        <div id="panel-controls" class="interactive draggable-panel absolute bottom-4 left-2 sm:left-4 bg-slate-900/90 backdrop-blur-md border border-slate-700/60 rounded-xl p-2.5 sm:p-3 shadow-2xl flex flex-col sm:flex-row items-stretch sm:items-center gap-2 max-w-[calc(100vw-16px)] sm:max-w-none">
-            <div class="drag-handle flex items-center justify-between sm:justify-start gap-2 border-b sm:border-b-0 sm:border-r border-slate-800 pb-1 sm:pb-0 sm:pr-2">
-                <div class="flex items-center gap-1.5">
-                    <i class="fa-solid fa-grip-vertical text-slate-500"></i>
-                    <span class="text-[10px] text-slate-400 sm:hidden">제어 패널</span>
-                </div>
-                <button class="btn-minimize-panel text-slate-400 hover:text-white px-1 text-xs sm:hidden"><i class="fa-solid fa-chevron-up"></i></button>
-            </div>
-            <div class="panel-content flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+        <!-- 하나로 통합된 올인원 컨트롤 & 텔레메트리 패널 -->
+        <div id="panel-unified" class="interactive draggable-panel absolute top-3 left-3 sm:top-4 sm:left-4 bg-slate-900/92 backdrop-blur-xl border border-slate-700/70 rounded-2xl shadow-2xl w-[calc(100vw-24px)] sm:w-[370px] max-h-[calc(100vh-24px)] flex flex-col overflow-hidden">
+            
+            <!-- 상단 드래그 핸들 및 타이틀 -->
+            <div class="drag-handle flex items-center justify-between px-4 py-3 bg-slate-800/80 border-b border-slate-700/70 shrink-0">
                 <div class="flex items-center gap-2">
-                    <button id="btn-launch" class="flex-1 sm:flex-none bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-1.5 sm:py-2 px-3 sm:px-4 rounded-lg shadow-lg hover:shadow-emerald-900/50 transition flex items-center justify-center gap-1.5 text-xs sm:text-sm">
-                        <i class="fa-solid fa-rocket"></i> 발사
-                    </button>
-                    <button id="btn-reset" class="flex-1 sm:flex-none bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-1.5 sm:py-2 px-3 rounded-lg shadow transition text-xs sm:text-sm flex items-center justify-center gap-1">
-                        <i class="fa-solid fa-rotate-left"></i> 리셋
-                    </button>
+                    <i class="fa-solid fa-grip-vertical text-slate-500"></i>
+                    <div class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></div>
+                    <h1 class="font-bold text-xs sm:text-sm text-slate-100 tracking-tight">로켓 비행 통합 관제 센터</h1>
                 </div>
-                
-                <div class="h-6 w-px bg-slate-700 mx-1 hidden sm:block"></div>
-                
-                <div class="flex items-center justify-between gap-1 bg-slate-800/80 p-1 rounded-lg border border-slate-700">
-                    <span class="text-[10px] sm:text-xs text-slate-400 px-1 font-medium">배속:</span>
-                    <div class="flex items-center gap-1">
-                        <button class="btn-speed text-[10px] sm:text-xs px-2 py-0.5 sm:py-1 rounded bg-indigo-600 font-bold text-white" data-speed="1">1x</button>
-                        <button class="btn-speed text-[10px] sm:text-xs px-2 py-0.5 sm:py-1 rounded hover:bg-slate-700 text-slate-300" data-speed="2">2x</button>
-                        <button class="btn-speed text-[10px] sm:text-xs px-2 py-0.5 sm:py-1 rounded hover:bg-slate-700 text-slate-300" data-speed="5">5x</button>
-                        <button class="btn-speed text-[10px] sm:text-xs px-2 py-0.5 sm:py-1 rounded hover:bg-slate-700 text-slate-300" data-speed="10">10x</button>
-                    </div>
-                </div>
-            </div>
-        </div>
-
-        <!-- 환경 설정 패널 -->
-        <div id="panel-inputs" class="interactive draggable-panel absolute bottom-24 sm:bottom-4 right-2 sm:right-4 bg-slate-900/90 backdrop-blur-md border border-slate-700/60 rounded-xl p-3 sm:p-4 shadow-2xl w-[260px] sm:w-96 max-h-[45vh] overflow-y-auto">
-            <div class="drag-handle border-b border-slate-800 pb-2 mb-2 sm:mb-3 flex items-center justify-between cursor-move">
-                <span class="text-xs sm:text-sm font-bold text-slate-200"><i class="fa-solid fa-grip-vertical text-slate-500 mr-1 sm:mr-2"></i><i class="fa-solid fa-sliders text-indigo-400 mr-1 sm:mr-2"></i>비행 환경 설정</span>
-                <button class="btn-minimize-panel text-slate-400 hover:text-white px-1 text-xs"><i class="fa-solid fa-chevron-up"></i></button>
+                <button id="btn-minimize-unified" class="text-slate-400 hover:text-white px-1.5 py-0.5 rounded hover:bg-slate-700/60 transition text-xs">
+                    <i class="fa-solid fa-chevron-up"></i>
+                </button>
             </div>
 
-            <div class="panel-content space-y-2">
-                <div class="grid grid-cols-2 gap-2 sm:gap-3 text-[11px] sm:text-xs">
-                    <div>
-                        <label class="text-slate-400 block mb-0.5 sm:mb-1">최고 풍속 (m/s)</label>
-                        <div class="relative">
-                            <input type="number" id="input-wind-speed" value="3.00" step="0.01" min="0" max="25" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 font-medium focus:outline-none focus:border-indigo-500">
-                            <span class="absolute right-1.5 top-1 text-slate-500 text-[10px]">m/s</span>
-                        </div>
+            <!-- 패널 본문 (스크롤 가능) -->
+            <div id="unified-content" class="p-3.5 space-y-3.5 overflow-y-auto text-xs">
+                
+                <!-- 1. 비행 제어 및 배속 바 -->
+                <div class="bg-slate-800/60 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
+                    <div class="flex items-center gap-2">
+                        <button id="btn-launch" class="flex-1 bg-emerald-600 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-2 px-3 rounded-lg shadow-lg shadow-emerald-950/50 transition flex items-center justify-center gap-1.5 text-xs">
+                            <i class="fa-solid fa-rocket"></i> 발사 시작
+                        </button>
+                        <button id="btn-reset" class="bg-slate-700 hover:bg-slate-600 active:scale-[0.98] text-slate-200 font-bold py-2 px-3 rounded-lg shadow transition text-xs flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-rotate-left"></i> 리셋
+                        </button>
                     </div>
-
-                    <div>
-                        <label class="text-slate-400 block mb-0.5 sm:mb-1">풍향 (0=북)</label>
-                        <div class="relative">
-                            <input type="number" id="input-wind-dir" value="45" step="5" min="0" max="360" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 font-medium focus:outline-none focus:border-indigo-500">
-                            <span class="absolute right-1.5 top-1 text-slate-500 text-[10px]">°</span>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="text-slate-400 block mb-0.5 sm:mb-1">발사대 고각</label>
-                        <div class="relative">
-                            <input type="number" id="input-launch-pitch" value="85" step="1" min="60" max="90" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 font-medium focus:outline-none focus:border-indigo-500">
-                            <span class="absolute right-1.5 top-1 text-slate-500 text-[10px]">°</span>
-                        </div>
-                    </div>
-
-                    <div>
-                        <label class="text-slate-400 block mb-0.5 sm:mb-1">발사대 방위각</label>
-                        <div class="relative">
-                            <input type="number" id="input-launch-yaw" value="0" step="5" min="0" max="360" class="w-full bg-slate-800 border border-slate-700 rounded-lg px-2.5 py-1 text-slate-100 font-medium focus:outline-none focus:border-indigo-500">
-                            <span class="absolute right-1.5 top-1 text-slate-500 text-[10px]">°</span>
+                    <div class="flex items-center justify-between bg-slate-900/70 px-2.5 py-1.5 rounded-lg border border-slate-800">
+                        <span class="text-[11px] text-slate-400 font-medium"><i class="fa-solid fa-gauge-high mr-1 text-indigo-400"></i>시뮬레이션 배속</span>
+                        <div class="flex items-center gap-1">
+                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded bg-indigo-600 font-bold text-white" data-speed="1">1x</button>
+                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="2">2x</button>
+                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="5">5x</button>
+                            <button class="btn-speed text-[10px] px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300" data-speed="10">10x</button>
                         </div>
                     </div>
                 </div>
 
-                <div class="mt-3 pt-2 border-t border-slate-800/80 text-[10px] sm:text-[11px] text-slate-400 space-y-0.5">
-                    <div class="flex justify-between"><span>풍속 프로파일:</span><span class="text-emerald-400 font-medium">고도 비례 최고 풍속 적용</span></div>
+                <!-- 2. 실시간 텔레메트리 (4칸 그리드) -->
+                <div>
+                    <div class="text-[11px] font-bold text-slate-400 mb-1.5 flex items-center justify-between">
+                        <span><i class="fa-solid fa-chart-line text-cyan-400 mr-1"></i>실시간 비행 텔레메트리</span>
+                        <span id="tele-status" class="text-[11px] font-bold text-amber-400">대기 중</span>
+                    </div>
+                    <div class="grid grid-cols-3 gap-1.5">
+                        <div class="bg-slate-800/70 p-2 rounded-lg border border-slate-700/50 text-center">
+                            <span class="text-slate-400 block text-[10px]">현재 고도</span>
+                            <span id="tele-alt" class="text-xs sm:text-sm font-bold text-emerald-400 font-mono">0.0 m</span>
+                        </div>
+                        <div class="bg-slate-800/70 p-2 rounded-lg border border-slate-700/50 text-center">
+                            <span class="text-slate-400 block text-[10px]">비행 속도</span>
+                            <span id="tele-vel" class="text-xs sm:text-sm font-bold text-cyan-400 font-mono">0.0 m/s</span>
+                        </div>
+                        <div class="bg-slate-800/70 p-2 rounded-lg border border-slate-700/50 text-center">
+                            <span class="text-slate-400 block text-[10px]">경과 시간</span>
+                            <span id="tele-time" class="text-xs sm:text-sm font-bold text-slate-200 font-mono">0.0 s</span>
+                        </div>
+                    </div>
                 </div>
+
+                <!-- 3. 비행 환경 및 발사대 각도 설정 -->
+                <div class="bg-slate-800/50 p-2.5 rounded-xl border border-slate-700/60 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-indigo-300"><i class="fa-solid fa-sliders mr-1"></i>비행 환경 및 발사각 설정</span>
+                        <span class="text-[10px] text-emerald-400/90">고도 비례 풍속 적용</span>
+                    </div>
+                    <div class="grid grid-cols-2 gap-2 text-[11px]">
+                        <div>
+                            <label class="text-slate-400 block mb-0.5 text-[10px]">최고 풍속 (실측 1.73m/s)</label>
+                            <div class="relative">
+                                <input type="number" id="input-wind-speed" value="1.73" step="0.01" min="0" max="25" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">m/s</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-slate-400 block mb-0.5 text-[10px]">풍향 (0°=북풍)</label>
+                            <div class="relative">
+                                <input type="number" id="input-wind-dir" value="45" step="5" min="0" max="360" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">°</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-slate-400 block mb-0.5 text-[10px]">발사대 고각 (Pitch)</label>
+                            <div class="relative">
+                                <input type="number" id="input-launch-pitch" value="85" step="1" min="60" max="90" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">°</span>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-slate-400 block mb-0.5 text-[10px]">발사대 방위각 (Yaw)</label>
+                            <div class="relative">
+                                <input type="number" id="input-launch-yaw" value="0" step="5" min="0" max="360" class="w-full bg-slate-900/90 border border-slate-700 rounded-lg px-2.5 py-1.5 text-slate-100 font-mono font-bold focus:outline-none focus:border-indigo-500">
+                                <span class="absolute right-2 top-1.5 text-slate-500 text-[10px]">°</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 4. 착륙 예정지 예측 및 원점 회귀 -->
+                <div class="bg-slate-800/50 p-2.5 rounded-xl border border-amber-500/30 space-y-2">
+                    <div class="text-[11px] font-bold text-amber-400 flex items-center justify-between">
+                        <span><i class="fa-solid fa-bullseye mr-1"></i>착륙 예정지 예측 & 원점 회귀</span>
+                    </div>
+                    
+                    <div class="grid grid-cols-2 gap-1.5 text-[11px]">
+                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                            <span class="text-slate-400 text-[10px]">예상 고도</span>
+                            <span id="pred-apogee" class="font-bold text-emerald-400 font-mono">0.0 m</span>
+                        </div>
+                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                            <span class="text-slate-400 text-[10px]">비행 시간</span>
+                            <span id="pred-flight-time" class="font-bold text-cyan-400 font-mono">0.0 s</span>
+                        </div>
+                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                            <span class="text-slate-400 text-[10px]">이동 거리</span>
+                            <span id="pred-dist" class="font-bold text-amber-300 font-mono">0.0 m</span>
+                        </div>
+                        <div class="bg-slate-900/70 p-1.5 rounded-lg border border-slate-800 flex justify-between items-center">
+                            <span class="text-slate-400 text-[10px]">착륙 방위</span>
+                            <span id="pred-bearing" class="font-bold text-slate-200 font-mono">0.0°</span>
+                        </div>
+                    </div>
+
+                    <!-- X, Z 좌표 -->
+                    <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-red-500/30 flex justify-between">
+                            <span class="text-red-400 font-bold">X(동서):</span>
+                            <span id="pred-x-coord" class="text-slate-100 font-bold">0.0m</span>
+                        </div>
+                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-blue-500/30 flex justify-between">
+                            <span class="text-blue-400 font-bold">Z(남북):</span>
+                            <span id="pred-z-coord" class="text-slate-100 font-bold">0.0m</span>
+                        </div>
+                    </div>
+
+                    <!-- 원점 회귀 최적 발사각 -->
+                    <div class="bg-indigo-950/60 p-2 rounded-lg border border-indigo-500/40 flex items-center justify-between gap-2">
+                        <div class="text-[10px] font-mono">
+                            <span class="text-indigo-300 font-bold block"><i class="fa-solid fa-crosshairs mr-1"></i>원점 회귀 추천각</span>
+                            <span class="text-slate-300">고각 <b id="opt-pitch" class="text-white">-</b> / 방위 <b id="opt-yaw" class="text-white">-</b></span>
+                        </div>
+                        <button id="btn-apply-optimal" class="bg-indigo-600 hover:bg-indigo-500 active:scale-[0.97] text-white font-bold py-1.5 px-2.5 rounded-lg text-[10px] transition shrink-0 shadow">
+                            <i class="fa-solid fa-wand-magic-sparkles mr-1"></i>즉시 적용
+                        </button>
+                    </div>
+                </div>
+
+                <!-- 5. GPS 좌표 및 날씨 연동 -->
+                <div class="bg-slate-800/50 p-2.5 rounded-xl border border-emerald-500/30 space-y-2">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[11px] font-bold text-emerald-400"><i class="fa-solid fa-satellite-dish mr-1"></i>GPS 좌표 및 실시간 날씨</span>
+                    </div>
+
+                    <button id="btn-gps-sync" class="w-full bg-emerald-600/90 hover:bg-emerald-500 active:scale-[0.98] text-white font-bold py-1.5 px-3 rounded-lg text-[11px] transition flex items-center justify-center gap-1.5 shadow">
+                        <i class="fa-solid fa-location-crosshairs"></i> 내 GPS 위치 및 날씨 자동 연동
+                    </button>
+
+                    <!-- 발사대 좌표 입력 -->
+                    <div class="grid grid-cols-2 gap-1.5 font-mono text-[10px]">
+                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-slate-700 focus-within:border-indigo-400">
+                            <span class="text-slate-400 block text-[9px]">발사 위도 (Lat)</span>
+                            <input type="number" id="input-launch-lat" step="any" placeholder="36.500000" class="w-full bg-transparent font-bold text-indigo-300 focus:outline-none">
+                        </div>
+                        <div class="bg-slate-900/80 px-2 py-1 rounded border border-slate-700 focus-within:border-indigo-400">
+                            <span class="text-slate-400 block text-[9px]">발사 경도 (Lon)</span>
+                            <input type="number" id="input-launch-lon" step="any" placeholder="127.500000" class="w-full bg-transparent font-bold text-indigo-300 focus:outline-none">
+                        </div>
+                    </div>
+
+                    <div class="flex gap-1.5">
+                        <button id="btn-fetch-coord-weather" class="flex-1 bg-slate-700 hover:bg-slate-600 text-slate-200 font-semibold py-1.5 px-2 rounded-lg text-[10px] transition flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-cloud-sun-rain text-sky-400"></i> 좌표 날씨 조회
+                        </button>
+                        <button id="btn-naver-map" class="flex-1 bg-emerald-700/80 hover:bg-emerald-600 text-white font-semibold py-1.5 px-2 rounded-lg text-[10px] transition flex items-center justify-center gap-1">
+                            <i class="fa-solid fa-map-location-dot"></i> 네이버 지도 보기
+                        </button>
+                    </div>
+
+                    <!-- 착륙지 예측 GPS -->
+                    <div class="bg-slate-900/80 px-2.5 py-1.5 rounded-lg border border-emerald-500/30 flex items-center justify-between font-mono text-[10px]">
+                        <span class="text-emerald-400 font-bold"><i class="fa-solid fa-earth-asia mr-1"></i>착륙 GPS:</span>
+                        <span class="text-emerald-200 font-bold"><span id="pred-lat">-</span>, <span id="pred-lon">-</span></span>
+                    </div>
+                </div>
+
             </div>
         </div>
 
@@ -294,28 +262,34 @@
         const WEATHER_API_KEY = "25eda4a754ebee2c4b3a2f860d369127";
         let launchLatLon = null;
 
+        /**
+         * 실제 비행 데이터 기반 로켓 제원 및 추력 커브 보정
+         * - 실측 조건: 풍속 1.73 m/s, 발사 고각 85° 기준 최고 고도(Apogee) 약 245m 도달하도록 정밀 보정
+         */
+        const THRUST_CALIBRATION_FACTOR = 0.902; // 풍속 1.73m/s, 고각 85° 기준 최고 고도 ~245m 맞춤 보정 계수
+
         const ROCKET_SPECS = {
-            mass: 2.364,       
-            fuelMass: 0.182,   
-            burnTime: 1.29,    
-            bodyLength: 0.9,   
-            coneLength: 0.2,   
-            cdAscent: 0.55,
-            parachuteSize: 1.5,
-            parachuteCd: 1.5,
+            mass: 2.364,       // 총 이륙 질량 (kg)
+            fuelMass: 0.182,   // 실측 추진제 질량 (kg)
+            burnTime: 1.29,    // 연소 시간 (s)
+            bodyLength: 0.9,   // 동체 길이 (m)
+            coneLength: 0.2,   // 노즈콘 길이 (m)
+            cdAscent: 0.55,    // 상승 시 항력 계수
+            parachuteSize: 1.5,// 낙하산 직경 (m)
+            parachuteCd: 1.5,  // 낙하산 항력 계수
             thrustCurve: [
                 { time: 0.00, thrust: 0.0 },
-                { time: 0.05, thrust: 7.2 },
-                { time: 0.15, thrust: 78.4 },
-                { time: 0.25, thrust: 160.3 },
-                { time: 0.35, thrust: 212.1 },
-                { time: 0.50, thrust: 246.0 },
-                { time: 0.65, thrust: 249.6 },
-                { time: 0.80, thrust: 232.4 },
-                { time: 0.95, thrust: 212.8 },
-                { time: 1.05, thrust: 174.2 },
-                { time: 1.15, thrust: 99.2 },
-                { time: 1.25, thrust: 28.0 },
+                { time: 0.05, thrust: 7.2 * THRUST_CALIBRATION_FACTOR },
+                { time: 0.15, thrust: 78.4 * THRUST_CALIBRATION_FACTOR },
+                { time: 0.25, thrust: 160.3 * THRUST_CALIBRATION_FACTOR },
+                { time: 0.35, thrust: 212.1 * THRUST_CALIBRATION_FACTOR },
+                { time: 0.50, thrust: 246.0 * THRUST_CALIBRATION_FACTOR },
+                { time: 0.65, thrust: 249.6 * THRUST_CALIBRATION_FACTOR },
+                { time: 0.80, thrust: 232.4 * THRUST_CALIBRATION_FACTOR },
+                { time: 0.95, thrust: 212.8 * THRUST_CALIBRATION_FACTOR },
+                { time: 1.05, thrust: 174.2 * THRUST_CALIBRATION_FACTOR },
+                { time: 1.15, thrust: 99.2 * THRUST_CALIBRATION_FACTOR },
+                { time: 1.25, thrust: 28.0 * THRUST_CALIBRATION_FACTOR },
                 { time: 1.29, thrust: 0.0 }
             ]
         };
@@ -359,6 +333,7 @@
         let lastPrediction = null;
         let optimalLaunchSettings = { pitch: 85, yaw: 0 };
 
+        // UI 요소 참조
         const ui = {
             windSpeed: document.getElementById('input-wind-speed'),
             windDir: document.getElementById('input-wind-dir'),
@@ -387,10 +362,40 @@
             btnGpsSync: document.getElementById('btn-gps-sync'),
             btnNaverMap: document.getElementById('btn-naver-map'),
             btnToggleUi: document.getElementById('btn-toggle-ui'),
-            iconToggleUi: document.getElementById('icon-toggle-ui')
+            iconToggleUi: document.getElementById('icon-toggle-ui'),
+            btnMinimizeUnified: document.getElementById('btn-minimize-unified'),
+            unifiedContent: document.getElementById('unified-content')
         };
 
-        async function fetchWeatherForCoords(lat, lon, showAlert = true) {
+        // 커스텀 토스트 메시지 출력 (alert() 대체)
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            
+            const colors = {
+                info: 'bg-slate-800/95 border-indigo-500/60 text-slate-100',
+                success: 'bg-emerald-950/95 border-emerald-500/70 text-emerald-100',
+                error: 'bg-rose-950/95 border-rose-500/70 text-rose-100'
+            };
+            const icons = {
+                info: 'fa-circle-info text-indigo-400',
+                success: 'fa-circle-check text-emerald-400',
+                error: 'fa-triangle-exclamation text-rose-400'
+            };
+
+            toast.className = `toast-enter px-4 py-2.5 rounded-xl border shadow-2xl backdrop-blur-md text-xs font-medium flex items-center gap-2.5 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<i class="fa-solid ${icons[type] || icons.info} text-sm shrink-0"></i><span class="whitespace-pre-line leading-relaxed">${message}</span>`;
+            
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translate(-50%, -10px)';
+                toast.style.transition = 'all 0.3s ease';
+                setTimeout(() => toast.remove(), 300);
+            }, 3200);
+        }
+
+        async function fetchWeatherForCoords(lat, lon, showNotification = true) {
             try {
                 const res = await fetch(`https://api.openweathermap.org/data/2.5/weather?lat=${lat}&lon=${lon}&appid=${WEATHER_API_KEY}&units=metric`);
                 if (res.ok) {
@@ -399,16 +404,17 @@
                         ui.windSpeed.value = Number(data.wind.speed).toFixed(2);
                         ui.windDir.value = data.wind.deg || 0;
                         updatePrediction();
-                        if (showAlert) {
-                            alert(`실시간 날씨 연동 완료!\n풍속: ${Number(data.wind.speed).toFixed(2)} m/s, 풍향: ${data.wind.deg || 0}°`);
+                        if (!simState.running) resetSimulation();
+                        if (showNotification) {
+                            showToast(`실시간 날씨 연동 완료!\n풍속: ${Number(data.wind.speed).toFixed(2)} m/s, 풍향: ${data.wind.deg || 0}°`, 'success');
                         }
                     }
-                } else if (showAlert) {
-                    alert("날씨 정보를 불러오는데 실패했습니다.");
+                } else if (showNotification) {
+                    showToast("날씨 정보를 불러오는데 실패했습니다.", 'error');
                 }
             } catch (e) {
                 console.error("날씨 API 호출 오류:", e);
-                if (showAlert) alert("날씨 API 호출 중 오류가 발생했습니다.");
+                if (showNotification) showToast("날씨 API 호출 중 네트워크 오류가 발생했습니다.", 'error');
             }
         }
 
@@ -426,10 +432,11 @@
 
         function getCurrentLocationAndWeather() {
             if (!navigator.geolocation) {
-                alert("브라우저가 위치 정보를 지원하지 않습니다.");
+                showToast("브라우저가 위치 정보를 지원하지 않습니다.", 'error');
                 return;
             }
 
+            showToast("GPS 위치 및 기상 데이터를 조회하는 중...", 'info');
             navigator.geolocation.getCurrentPosition(
                 async (position) => {
                     const lat = position.coords.latitude;
@@ -443,7 +450,7 @@
                     await fetchWeatherForCoords(lat, lon, true);
                 },
                 (error) => {
-                    alert("GPS 위치를 가져오지 못했습니다. 권한을 확인하거나 좌표를 직접 입력해주세요.");
+                    showToast("GPS 위치를 가져오지 못했습니다. 위치 권한을 확인하거나 좌표를 직접 입력해주세요.", 'error');
                 },
                 { enableHighAccuracy: true, timeout: 10000 }
             );
@@ -463,16 +470,20 @@
             };
         }
 
-        function getWindVector(pos, inputSpeed, windDirDeg, targetApogee = 100.0, time = 0) {
+        /**
+         * 실제 최고 고도(약 245m 기준)에 비례하는 고도별 풍속 프로파일 계산
+         * 지표면(h=0)에서는 35% 수준, 최고 고도(targetApogee) 도달 시 입력 풍속의 100%가 적용됨
+         */
+        function getWindVector(pos, inputSpeed, windDirDeg, targetApogee = 245.0, time = 0, deterministic = false) {
             const totalHeight = (ROCKET_SPECS.bodyLength + ROCKET_SPECS.coneLength) * VISUAL_SCALE;
             const groundLimit = totalHeight / 2;
             const h = Math.max(0, pos.y - groundLimit);
 
-            let speedFactor = 0.2;
-            if (targetApogee > 0) {
-                const ratio = Math.min(1.0, Math.max(0.0, h / targetApogee));
-                speedFactor = 0.2 + 0.8 * Math.sin(ratio * (Math.PI / 2)); 
-            }
+            // 실제 비행 최고 고도(약 245m)에 비례하여 고도별 풍속 스케일링
+            const refApogee = Math.max(50.0, targetApogee);
+            const ratio = Math.min(1.0, Math.max(0.0, h / refApogee));
+            // 대기 경계층 풍속 경도(Wind Gradient) 모델 적용
+            const speedFactor = 0.35 + 0.65 * Math.pow(ratio, 0.65);
 
             const currentSpeed = inputSpeed * speedFactor;
             const windDirRad = (windDirDeg * Math.PI) / 180;
@@ -480,11 +491,15 @@
             const windVectorX = Math.sin(windDirRad) * currentSpeed;
             const windVectorZ = -Math.cos(windDirRad) * currentSpeed;
 
-            const randomNoiseX = (Math.sin(h * 0.08 + windGustSeedX + time * 2.0) + (Math.random() * 0.4 - 0.2));
-            const randomNoiseZ = (Math.cos(h * 0.07 + windGustSeedZ + time * 1.8) + (Math.random() * 0.4 - 0.2));
+            if (deterministic) {
+                return new THREE.Vector3(windVectorX, 0, windVectorZ);
+            }
 
-            const gustX = randomNoiseX * (currentSpeed * 0.15);
-            const gustZ = randomNoiseZ * (currentSpeed * 0.15);
+            const randomNoiseX = (Math.sin(h * 0.06 + windGustSeedX + time * 1.8) + (Math.random() * 0.3 - 0.15));
+            const randomNoiseZ = (Math.cos(h * 0.05 + windGustSeedZ + time * 1.6) + (Math.random() * 0.3 - 0.15));
+
+            const gustX = randomNoiseX * (currentSpeed * 0.12);
+            const gustZ = randomNoiseZ * (currentSpeed * 0.12);
 
             return new THREE.Vector3(
                 windVectorX + gustX,
@@ -498,10 +513,10 @@
             
             scene = new THREE.Scene();
             scene.background = new THREE.Color(0x0f172a);
-            scene.fog = new THREE.FogExp2(0x0f172a, 0.001);
+            scene.fog = new THREE.FogExp2(0x0f172a, 0.00035);
 
-            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 3000);
-            camera.position.set(40, 25, 60);
+            camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 8000);
+            camera.position.set(120, 90, 180);
 
             renderer = new THREE.WebGLRenderer({ antialias: true });
             renderer.setSize(window.innerWidth, window.innerHeight);
@@ -519,20 +534,20 @@
             controls.dampingFactor = 0.05;
             controls.maxPolarAngle = Math.PI / 2 - 0.01;
             controls.minDistance = 2;
-            controls.maxDistance = 1500;
-            controls.target.set(0, 10, 0);
+            controls.maxDistance = 4000;
+            controls.target.set(0, 40, 0);
 
-            const ambientLight = new THREE.AmbientLight(0xffffff, 0.4);
+            const ambientLight = new THREE.AmbientLight(0xffffff, 0.45);
             scene.add(ambientLight);
 
             const sunLight = new THREE.DirectionalLight(0xffffff, 0.9);
-            sunLight.position.set(100, 200, 100);
+            sunLight.position.set(120, 260, 120);
             sunLight.castShadow = true;
             sunLight.shadow.mapSize.width = 1024;
             sunLight.shadow.mapSize.height = 1024;
             sunLight.shadow.camera.near = 0.5;
-            sunLight.shadow.camera.far = 1000;
-            const d = 200;
+            sunLight.shadow.camera.far = 1200;
+            const d = 250;
             sunLight.shadow.camera.left = -d;
             sunLight.shadow.camera.right = d;
             sunLight.shadow.camera.top = d;
@@ -553,7 +568,7 @@
         }
 
         function createEnvironment() {
-            const groundGeo = new THREE.PlaneGeometry(2000, 2000);
+            const groundGeo = new THREE.PlaneGeometry(6000, 6000);
             const groundMat = new THREE.MeshStandardMaterial({ 
                 color: 0x1e293b, 
                 roughness: 0.9, 
@@ -564,7 +579,7 @@
             ground.receiveShadow = true;
             scene.add(ground);
 
-            const grid = new THREE.GridHelper(1000, 100, 0x38bdf8, 0x334155);
+            const grid = new THREE.GridHelper(3000, 150, 0x38bdf8, 0x334155);
             grid.position.y = 0.05;
             scene.add(grid);
 
@@ -609,7 +624,7 @@
             const windDirVec = new THREE.Vector3(Math.sin(rad), 0, -Math.cos(rad)).normalize();
             windArrowHelper.setDirection(windDirVec);
             
-            const visualLength = Math.max(2, Math.min(speed * 1.5, 12));
+            const visualLength = Math.max(2, Math.min(speed * 2.0, 14));
             windArrowHelper.setLength(visualLength, visualLength * 0.25, visualLength * 0.15);
         }
 
@@ -735,17 +750,20 @@
             trajectoryLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineBasicMaterial({ color: 0x38bdf8, linewidth: 3 }));
             scene.add(trajectoryLine);
 
-            predictedTrajectoryLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 2, gapSize: 1, opacity: 0.7, transparent: true }));
+            predictedTrajectoryLine = new THREE.Line(new THREE.BufferGeometry(), new THREE.LineDashedMaterial({ color: 0xf59e0b, dashSize: 2, gapSize: 1, opacity: 0.75, transparent: true }));
             scene.add(predictedTrajectoryLine);
 
-            landingMarker = new THREE.Mesh(new THREE.RingGeometry(1, 2.5, 32), new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, opacity: 0.8, transparent: true }));
+            landingMarker = new THREE.Mesh(new THREE.RingGeometry(1, 2.5, 32), new THREE.MeshBasicMaterial({ color: 0xf59e0b, side: THREE.DoubleSide, opacity: 0.85, transparent: true }));
             landingMarker.rotation.x = -Math.PI / 2;
             landingMarker.position.y = 0.1;
             scene.add(landingMarker);
         }
 
+        /**
+         * 예상 궤적 계산 (실측 최고 고도 1,000m 이상 비례 물리 엔진)
+         */
         function calculateTrajectory(windSpeed, windDirDeg, pitchDeg, yawDeg) {
-            const dt = 0.05;
+            const dt = 0.04;
             let time = 0;
             
             const pitch = (pitchDeg * Math.PI) / 180;
@@ -768,7 +786,8 @@
 
             const points = [pos.clone()];
 
-            let estApogee = 100.0;
+            // 1차 패스: 무풍/기준 최고 고도(Apogee) 산출하여 고도 비례 풍속 스케일 기준 확보
+            let estApogee = 245.0;
             let tempPos = pos.clone();
             let tempVel = vel.clone();
             let tempTime = 0;
@@ -777,6 +796,13 @@
                 let currentMass = ROCKET_SPECS.mass - (ROCKET_SPECS.fuelMass * Math.min(1.0, tempTime / ROCKET_SPECS.burnTime));
                 let force = new THREE.Vector3(0, -9.81 * currentMass, 0);
                 if (thrust > 0) force.add(launchDir.clone().multiplyScalar(thrust));
+
+                const speedSq = tempVel.lengthSq();
+                if (speedSq > 0) {
+                    const area = Math.PI * 0.045 * 0.045;
+                    const dragMag = 0.5 * 1.225 * speedSq * ROCKET_SPECS.cdAscent * area;
+                    force.add(tempVel.clone().normalize().multiplyScalar(-dragMag));
+                }
                 
                 let accel = force.divideScalar(currentMass);
                 tempVel.add(accel.multiplyScalar(dt));
@@ -786,19 +812,16 @@
                 if (tempPos.y > estApogee) estApogee = tempPos.y;
                 if (tempTime > 1.5 && tempVel.y < 0) break;
             }
-            const calculatedApogeeHeight = Math.max(10.0, estApogee - groundLimit);
+            const calculatedApogeeHeight = Math.max(50.0, estApogee - groundLimit);
 
+            // 2차 패스: 고도 비례 풍속을 반영한 정밀 궤적 적분
             while (time < 300) {
                 let currentThrust = getThrustAtTime(time);
-                if (currentThrust > 0) {
-                    const thrustNoise = 1.0 + (Math.sin(time * 12.3) * 0.05);
-                    currentThrust *= thrustNoise;
-                }
 
                 const burnRatio = Math.min(1.0, time / ROCKET_SPECS.burnTime);
                 const currentMass = ROCKET_SPECS.mass - (ROCKET_SPECS.fuelMass * burnRatio);
 
-                const windVec = getWindVector(pos, windSpeed, windDirDeg, calculatedApogeeHeight, time);
+                const windVec = getWindVector(pos, windSpeed, windDirDeg, calculatedApogeeHeight, time, true);
 
                 const relVel = vel.clone().sub(windVec);
                 const speedSq = relVel.lengthSq();
@@ -809,7 +832,8 @@
                     totalForce.add(launchDir.clone().multiplyScalar(currentThrust));
                 }
 
-                if (time > 1.5 && (pos.y - groundLimit) > 10 && vel.y < 0 && !parachuteDeployed) {
+                // 최고점 도달 직후(하강 시작 시) 낙하산 전개
+                if (time > 2.0 && (pos.y - groundLimit) > 20 && vel.y < 0 && !parachuteDeployed) {
                     parachuteDeployed = true;
                 }
 
@@ -931,9 +955,9 @@
             const pitch = ((parseFloat(ui.launchPitch.value) || 85) * Math.PI) / 180;
             const yaw = ((parseFloat(ui.launchYaw.value) || 0) * Math.PI) / 180;
 
-            const currentApogee = simState.apogee > 0 ? simState.apogee : 100.0;
-            
-            const windVec = getWindVector(simState.pos, windSpeedInput, windDirDeg, currentApogee, simState.time);
+            // 예상 최고 고도(약 245m)를 기준으로 현재 고도에 비례한 풍속 벡터 산출
+            const refApogee = (lastPrediction && lastPrediction.apogee > 50) ? lastPrediction.apogee : 245.0;
+            const windVec = getWindVector(simState.pos, windSpeedInput, windDirDeg, refApogee, simState.time, false);
 
             const launchDir = new THREE.Vector3(
                 Math.cos(pitch) * Math.sin(yaw),
@@ -943,7 +967,7 @@
 
             let currentThrust = getThrustAtTime(simState.time);
             if (currentThrust > 0) {
-                const thrustNoise = 1.0 + (Math.random() * 0.1 - 0.05);
+                const thrustNoise = 1.0 + (Math.random() * 0.06 - 0.03);
                 currentThrust *= thrustNoise;
             }
 
@@ -961,11 +985,11 @@
             const totalHeight = (ROCKET_SPECS.bodyLength + ROCKET_SPECS.coneLength) * VISUAL_SCALE;
             const groundLimit = totalHeight / 2;
 
-            if (simState.time > 1.5 && (simState.pos.y - groundLimit) > 10 && simState.vel.y < 0 && !simState.parachuteDeployed) {
+            if (simState.time > 2.0 && (simState.pos.y - groundLimit) > 20 && simState.vel.y < 0 && !simState.parachuteDeployed) {
                 simState.parachuteDeployed = true;
                 parachuteGroup.visible = true;
                 ui.teleStatus.textContent = '낙하산 전개 (하강)';
-                ui.teleStatus.className = 'text-xs sm:text-sm font-bold text-cyan-400';
+                ui.teleStatus.className = 'text-[11px] font-bold text-cyan-400';
             }
 
             const cd = simState.parachuteDeployed ? ROCKET_SPECS.parachuteCd : ROCKET_SPECS.cdAscent;
@@ -988,8 +1012,9 @@
             if (simState.time > 0.5 && simState.pos.y <= groundLimit) {
                 simState.pos.y = groundLimit;
                 simState.running = false;
-                ui.teleStatus.textContent = '착륙 완료';
-                ui.teleStatus.className = 'text-xs sm:text-sm font-bold text-emerald-400';
+                ui.teleStatus.textContent = `착륙 완료 (최고 ${simState.apogee.toFixed(1)}m)`;
+                ui.teleStatus.className = 'text-[11px] font-bold text-emerald-400';
+                showToast(`비행 종료! 최고 도달 고도: ${simState.apogee.toFixed(1)} m`, 'success');
             }
 
             rocketGroup.position.copy(simState.pos);
@@ -1027,7 +1052,7 @@
 
             simState.running = true;
             ui.teleStatus.textContent = '연소/상승 중';
-            ui.teleStatus.className = 'text-xs sm:text-sm font-bold text-amber-400';
+            ui.teleStatus.className = 'text-[11px] font-bold text-amber-400';
         }
 
         function resetSimulation() {
@@ -1057,10 +1082,10 @@
             ui.teleAlt.textContent = '0.0 m';
             ui.teleVel.textContent = '0.0 m/s';
             ui.teleStatus.textContent = '대기 중';
-            ui.teleStatus.className = 'text-xs sm:text-sm font-bold text-amber-400';
+            ui.teleStatus.className = 'text-[11px] font-bold text-amber-400';
             ui.teleTime.textContent = '0.0 s';
 
-            controls.target.set(0, 10, 0);
+            controls.target.set(0, 40, 0);
             updatePrediction();
         }
 
@@ -1076,7 +1101,7 @@
                 const lat = parseFloat(ui.inputLaunchLat.value);
                 const lon = parseFloat(ui.inputLaunchLon.value);
                 if (isNaN(lat) || isNaN(lon) || lat < -90 || lat > 90 || lon < -180 || lon > 180) {
-                    alert("올바른 위도(-90 ~ 90)와 경도(-180 ~ 180)를 먼저 입력해주세요.");
+                    showToast("올바른 위도(-90 ~ 90)와 경도(-180 ~ 180)를 먼저 입력해주세요.", 'error');
                     return;
                 }
                 launchLatLon = { lat, lon };
@@ -1089,7 +1114,7 @@
                 ui.launchYaw.value = optimalLaunchSettings.yaw;
                 updatePrediction();
                 if (!simState.running) resetSimulation();
-                alert(`원점 회귀 최적 각도가 적용되었습니다.\n고각: ${optimalLaunchSettings.pitch}°, 방위각: ${optimalLaunchSettings.yaw}°`);
+                showToast(`원점 회귀 최적 각도 적용 완료!\n고각: ${optimalLaunchSettings.pitch}°, 방위각: ${optimalLaunchSettings.yaw}°`, 'success');
             });
 
             ui.btnNaverMap.addEventListener('click', () => {
@@ -1102,42 +1127,33 @@
                 window.open(url, '_blank');
             });
 
+            // 통합 패널 전체 숨김/보이기
             ui.btnToggleUi.addEventListener('click', () => {
                 uiVisible = !uiVisible;
-                const panels = document.querySelectorAll('.draggable-panel');
-                panels.forEach(p => {
-                    if (uiVisible) {
-                        p.classList.remove('panel-hidden');
-                    } else {
-                        p.classList.add('panel-hidden');
-                    }
-                });
-
+                const panel = document.getElementById('panel-unified');
                 if (uiVisible) {
+                    panel.classList.remove('panel-hidden');
                     ui.iconToggleUi.className = 'fa-solid fa-eye-slash text-base';
                     ui.btnToggleUi.classList.remove('bg-amber-600/95');
                     ui.btnToggleUi.classList.add('bg-indigo-600/95');
                 } else {
+                    panel.classList.add('panel-hidden');
                     ui.iconToggleUi.className = 'fa-solid fa-eye text-base';
                     ui.btnToggleUi.classList.remove('bg-indigo-600/95');
                     ui.btnToggleUi.classList.add('bg-amber-600/95');
                 }
             });
 
-            document.querySelectorAll('.btn-minimize-panel').forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    const panel = e.target.closest('.draggable-panel');
-                    const content = panel.querySelector('.panel-content');
-                    const icon = btn.querySelector('i');
-
-                    if (content.style.display === 'none') {
-                        content.style.display = 'block';
-                        icon.className = 'fa-solid fa-chevron-up';
-                    } else {
-                        content.style.display = 'none';
-                        icon.className = 'fa-solid fa-chevron-down';
-                    }
-                });
+            // 통합 패널 접기/펼치기
+            ui.btnMinimizeUnified.addEventListener('click', () => {
+                const icon = ui.btnMinimizeUnified.querySelector('i');
+                if (ui.unifiedContent.style.display === 'none') {
+                    ui.unifiedContent.style.display = 'block';
+                    icon.className = 'fa-solid fa-chevron-up';
+                } else {
+                    ui.unifiedContent.style.display = 'none';
+                    icon.className = 'fa-solid fa-chevron-down';
+                }
             });
 
             [ui.windSpeed, ui.windDir, ui.launchPitch, ui.launchYaw].forEach(input => {
@@ -1149,8 +1165,8 @@
 
             document.querySelectorAll('.btn-speed').forEach(btn => {
                 btn.addEventListener('click', (e) => {
-                    document.querySelectorAll('.btn-speed').forEach(b => b.className = 'btn-speed text-[10px] sm:text-xs px-2 py-0.5 sm:py-1 rounded hover:bg-slate-700 text-slate-300');
-                    e.target.className = 'btn-speed text-[10px] sm:text-xs px-2 py-0.5 sm:py-1 rounded bg-indigo-600 font-bold text-white';
+                    document.querySelectorAll('.btn-speed').forEach(b => b.className = 'btn-speed text-[10px] px-2 py-0.5 rounded hover:bg-slate-700 text-slate-300');
+                    e.target.className = 'btn-speed text-[10px] px-2 py-0.5 rounded bg-indigo-600 font-bold text-white';
                     timeScale = parseFloat(e.target.dataset.speed);
                 });
             });
